@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AppRouter } from '@/app/router'
 import { clearSession } from '@/features/auth/session/session-coordinator'
+import { changeAppLocale } from '@/lib/i18n'
 import { safeInternalPath } from '@/lib/safe-redirect'
 import {
   demoAdminSession,
@@ -80,7 +81,13 @@ describe('Admin shell + role gate', () => {
     expect(screen.getByText(/demo admin/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^overview$/i })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: /^orders$/i })).toHaveAttribute('href', '/admin/orders')
-    expect(screen.queryByText(/revenue/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^analytics$/i })).toHaveAttribute(
+      'href',
+      '/admin/analytics',
+    )
+    // Hub stays link-only: no fabricated KPI figures (analytics card may mention "revenue" in copy).
+    expect(screen.queryByText(/₫/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/average order value/i)).not.toBeInTheDocument()
   })
 
   it('exposes product, category, and orders nav', async () => {
@@ -111,7 +118,9 @@ describe('Admin shell + role gate', () => {
     await user.click(screen.getByRole('link', { name: /^storefront$/i }))
 
     expect(
-      await screen.findByRole('heading', { name: /aptech-4 storefront foundation/i }),
+      await screen.findByRole('heading', {
+        name: /stock your kitchen from the live aptech-4 catalog/i,
+      }),
     ).toBeInTheDocument()
   })
 
@@ -142,6 +151,19 @@ describe('Admin shell + role gate', () => {
     renderWithProviders(<AppRouter />, { route: '/admin', session: demoCustomerSession })
     expect(await screen.findByRole('heading', { name: /access denied/i })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /admin overview/i })).not.toBeInTheDocument()
+  })
+
+  it('localizes admin chrome and nav in Vietnamese', async () => {
+    await changeAppLocale('vi')
+    mockSessionRefresh(demoAdminSession)
+    renderWithProviders(<AppRouter />, { route: '/admin', session: demoAdminSession })
+
+    const nav = await screen.findByRole('navigation', { name: /^quản trị$/i })
+    expect(nav).toBeInTheDocument()
+    expect(screen.getAllByText('Không gian quản trị').length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('link', { name: 'Sản phẩm' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('link', { name: 'Khuyến mãi' }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('link', { name: 'Products' })).not.toBeInTheDocument()
   })
 
   it('does not flash admin content while the session is still booting', async () => {

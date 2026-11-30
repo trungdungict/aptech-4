@@ -1,33 +1,30 @@
 # CURRENT_SESSION
 
-## Session objective
+Last updated: 2026-11-03
 
-Investigate intermittent ~10s WebSocket notification latency (ADR-018 path). Fix only proven causes.
+## Session goal
 
-## Task ID
+Refactor storefront language switcher to compact dropdown — **DONE**.
 
-Ad-hoc latency investigation (extends ADR-018). Progress remains **54/64**.
+## Acceptance criteria
 
-## Changes made
+- Compact globe + current label + chevron dropdown (VI/EN native names)
+- Preserve `aptech4.locale`, i18next, Accept-Language, persistence
+- Extensible locale options; accessible menu; tests updated
 
-- Enabled STOMP simple-broker heartbeats (`10s/10s`) via dedicated `stompBrokerHeartbeatScheduler`
-- Dedicated STOMP inbound/outbound channel executors (override Boot shared `applicationTaskExecutor`)
-- Separate `applicationTaskScheduler` for `@Scheduled` (inventory no longer on MessageBroker threads)
-- DEBUG-only push timing in `NotificationPushService`
-- IT: CONNECTED negotiates non-zero heart-beat; push latency asserts `<2s`
-- ADR-018 heartbeat / executor notes
+## Completed this session
 
-## Commands + outcomes
+- `LanguageSwitcher` → Radix dropdown; `APP_LOCALE_OPTIONS` in `locales.ts`
+- Added `dropdown-menu` UI primitive; LanguageSwitcher unit tests
+- Updated bilingual E2E helpers; rebuilt Compose `web` only
+- typecheck / lint / build / vitest **333/333** / e2e **7/7**
 
-| Command | Result |
-|---------|--------|
-| Live probe before (healthy WS) | direct/nginx push after HTTP **p50≈0.2–1.1ms**, max **2.6ms** (n=15); CONNECTED **`heart-beat:0,0`** |
-| `NotificationWebSocketIntegrationTest` | **5/0/0** |
-| `./mvnw verify` | **121/0/0** |
-| FE typecheck / lint / test / build | OK — **85** tests |
-| `make build-stack && deploy-local && health-local && smoke-local && postman-validate` | OK |
-| Live probe after | CONNECTED **`heart-beat:10000,10000`**; nginx push **p50=0.9ms, p95=1.7ms, max=1.8ms** (n=12) |
+## In progress
 
-## Exact next action
+—
 
-Playbook next: **P15-T01** or **P16-T02** as needed.
+## Do not
+
+- Commit/push unless asked
+- Change backend / order snapshots / chat selector
+- Destructive commands / `make down-all`

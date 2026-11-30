@@ -1,6 +1,11 @@
 spring:
   application:
     name: aptech4-api
+  servlet:
+    multipart:
+      # Keep aligned with PRODUCT_IMAGE_MAX_SIZE_BYTES (app still rejects size >= max).
+      max-file-size: ${PRODUCT_IMAGE_MULTIPART_MAX:2MB}
+      max-request-size: ${PRODUCT_IMAGE_MULTIPART_REQUEST_MAX:2MB}
   cache:
     type: redis
   datasource:
@@ -28,6 +33,18 @@ spring:
         default-page-size: 20
         max-page-size: 100
         one-indexed-parameters: false
+  # Spring AI — chat model off unless APTECH_AI_ENABLED=true (see application-ai.yml / Compose profile ai).
+  ai:
+    model:
+      chat: ${SPRING_AI_MODEL_CHAT:none}
+      # Embedding unused by the assistant; keep off so Ollama embedding does not auto-enable.
+      embedding: ${SPRING_AI_MODEL_EMBEDDING:none}
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        # Spring AI 2.0 binds model/temperature on spring.ai.ollama.chat.* (flat, not options.*).
+        model: ${APTECH_AI_MODEL:llama3.2}
+        temperature: 0.2
 
 server:
   port: ${SERVER_PORT:8080}
@@ -48,18 +65,50 @@ aptech:
     # Soft-hold TTL for ACTIVE reservations (ADR-006). Checkout (P06-T03) should confirm before expiry.
     reservation-ttl-seconds: ${INVENTORY_RESERVATION_TTL_SECONDS:900}
     expiry-poll-ms: ${INVENTORY_EXPIRY_POLL_MS:60000}
+    # Admin inventory list/summary (P26). LOW = 0 < available <= threshold. Not AI chat threshold.
+    low-stock-threshold: ${INVENTORY_LOW_STOCK_THRESHOLD:5}
+  promotions:
+    # Lifecycle hygiene poll for ACTIVE→EXPIRED when now > ends_at (ADR-020 R9). Not required for checkout correctness.
+    expiry-poll-ms: ${PROMOTIONS_EXPIRY_POLL_MS:60000}
   cache:
     catalog:
       # Public category list/detail TTL (ADR-015).
       categories-ttl-seconds: ${CATALOG_CACHE_CATEGORIES_TTL_SECONDS:120}
       # Public product list/detail TTL (shorter: inStock changes via reservations).
       products-ttl-seconds: ${CATALOG_CACHE_PRODUCTS_TTL_SECONDS:60}
+    promotions:
+      # Public homepage/placements TTL (ADR-020 R7). Mutations must invalidate; TTL is fallback only.
+      homepage-ttl-seconds: ${PROMOTIONS_CACHE_HOMEPAGE_TTL_SECONDS:30}
+      placements-ttl-seconds: ${PROMOTIONS_CACHE_PLACEMENTS_TTL_SECONDS:30}
   payment:
     mock:
       # Deterministic mock outcome (SUCCEEDED|FAILED). Not a real payment gateway.
       default-outcome: ${MOCK_PAYMENT_DEFAULT_OUTCOME:SUCCEEDED}
       # When true, CheckoutRequest.simulateFailure is honored (tests/demo only).
       allow-client-force-failure: ${MOCK_PAYMENT_ALLOW_CLIENT_FORCE_FAILURE:false}
+  ai:
+    # Local Ollama assistant (ADR-019). Off by default so normal stack starts without a model.
+    enabled: ${APTECH_AI_ENABLED:false}
+    model: ${APTECH_AI_MODEL:llama3.2}
+    request-timeout-seconds: ${APTECH_AI_TIMEOUT_SECONDS:90}
+    max-history-messages: ${APTECH_AI_MAX_HISTORY:12}
+    max-message-chars: ${APTECH_AI_MAX_MESSAGE_CHARS:2000}
+    low-stock-threshold: ${APTECH_AI_LOW_STOCK_THRESHOLD:5}
+    max-tool-results: ${APTECH_AI_MAX_TOOL_RESULTS:20}
+  product-image:
+    # Local filesystem storage for Admin uploads. PostgreSQL stores public path only.
+    enabled: ${PRODUCT_IMAGE_UPLOAD_ENABLED:true}
+    upload-dir: ${PRODUCT_IMAGE_UPLOAD_DIR:./.data/uploads/products}
+    public-path: ${PRODUCT_IMAGE_PUBLIC_PATH:/uploads/products}
+    promotion-upload-dir: ${PROMOTION_IMAGE_UPLOAD_DIR:./.data/uploads/promotions}
+    promotion-public-path: ${PROMOTION_IMAGE_PUBLIC_PATH:/uploads/promotions}
+    # Strict: files with size >= max-size-bytes are rejected (exactly 2 MiB rejected by default).
+    max-size-bytes: ${PRODUCT_IMAGE_MAX_SIZE_BYTES:2097152}
+    allowed-types: ${PRODUCT_IMAGE_ALLOWED_TYPES:image/jpeg,image/png,image/webp}
+    max-width: ${PRODUCT_IMAGE_MAX_WIDTH:6000}
+    max-height: ${PRODUCT_IMAGE_MAX_HEIGHT:6000}
+    max-pixels: ${PRODUCT_IMAGE_MAX_PIXELS:25000000}
+    normalize-enabled: ${PRODUCT_IMAGE_NORMALIZE_ENABLED:false}
   seed:
     # Explicit one-shot only (make seed-demo / reset-demo). Never auto-run on normal API startup.
     enabled: ${APTECH_SEED_ENABLED:false}
@@ -81,12 +130,27 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # prometheus is scraped on the Docker network / loopback API_PUBLISH only — not a public surface.
+        # Do not expose env, beans, heapdump, threaddump, or configprops.
+        include: health,info,prometheus
   endpoint:
     health:
       probes:
         enabled: true
       show-details: when_authorized
+    prometheus:
+      enabled: true
+  metrics:
+    tags:
+      application: aptech4-api
+    distribution:
+      # Exponential histogram + explicit SLA/SLO boundaries (includes le="0.5" for DEMO latency SLI).
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 50ms,100ms,250ms,500ms,1s,2s,5s
+      percentiles:
+        http.server.requests: 0.5,0.95,0.99
 
 # OpenAPI / Swagger (springdoc 3.2.0). Disable on production-like hosts via profile `prod`
 # or env SPRINGDOC_SWAGGER_UI_ENABLED=false / SPRINGDOC_API_DOCS_ENABLED=false.

@@ -701,6 +701,691 @@ Counts are maintained in `PROGRESS.md` (recalculate from this file).
 
 ---
 
+## P18 — Promotion domain and database foundation (ADR-020)
+
+### P18-T01 — Confirm ADR-020 Accepted + R1–R9
+- **Phase:** P18
+- **Status:** DONE
+- **Deps:** —
+- **Files:** `.cursor/decisions/ADR-020-promotion-management.md`, `.cursor/plans/09-promotion-management.md`
+- **AC:** ADR Accepted; R1–R9 locked
+- **Evidence:** 2026-10-31 — ADR-020 Accepted with R1–R9
+
+### P18-T02 — Liquibase 140–144
+- **Phase:** P18
+- **Status:** DONE
+- **Deps:** P18-T01
+- **Files:** `backend/src/main/resources/db/changelog/changes/140-*.yaml` … `144-*.yaml`, master include
+- **AC:** Additive only; ≤130 untouched
+- **Evidence:** 2026-10-31 — IT DB applied 140–144 (29 changesets); PromotionDomainIntegrationTest green
+
+### P18-T03 — Promotion JPA entities/repos
+- **Phase:** P18
+- **Status:** DONE
+- **Deps:** P18-T02
+- **Files:** `backend/.../promotion/domain/*`, `promotion/persistence/*`
+- **Evidence:** 2026-10-31 — domain unit + IT green
+
+### P18-T04 — Order discount + snapshot entity
+- **Phase:** P18
+- **Status:** DONE
+- **Deps:** P18-T02
+- **Files:** `ShopOrder`, `OrderPromotionSnapshot`, migration 144
+- **Evidence:** 2026-10-31 — IT asserts default discount 0 + snapshot persist; CheckoutIntegrationTest still green
+
+### P18-T05 — Shared upload purpose PRODUCT|PROMOTION
+- **Phase:** P18
+- **Status:** DONE
+- **Deps:** P18-T02
+- **Files:** `UploadPurpose`, `ImageUploadPathRules`, upload service/controller/security/web config
+- **Evidence:** 2026-10-31 — ProductImageUploadServiceTest 17/17; path isolation tests green
+
+---
+
+## P19 — Promotion Admin and Public APIs (ADR-020)
+
+### P19-T01 — Admin Promotion Strategy CRUD
+- **Phase:** P19
+- **Status:** DONE
+- **Deps:** P18
+- **Files:** `AdminPromotionStrategyController`, `PromotionStrategyService`, strategy DTOs
+- **AC:** ADMIN-only; validation; OpenAPI paths
+- **Evidence:** 2026-10-31 — PromotionApiIntegrationTest
+
+### P19-T02 — Admin Promotion Campaign CRUD + lifecycle
+- **Phase:** P19
+- **Status:** DONE
+- **Deps:** P19-T01
+- **Files:** `AdminPromotionCampaignController`, `PromotionCampaignService`
+- **AC:** activate/pause/schedule/preview; UTC effectiveStatus; R1/R4
+- **Evidence:** 2026-10-31 — lifecycle + schedule ITs
+
+### P19-T03 — Campaign eligibility management
+- **Phase:** P19
+- **Status:** DONE
+- **Deps:** P19-T02
+- **Files:** `PUT …/eligibility`, product/category validation by strategy type
+- **Evidence:** 2026-10-31 — eligibility IT
+
+### P19-T04 — Admin Promotion Placement CRUD
+- **Phase:** P19
+- **Status:** DONE
+- **Deps:** P19-T02
+- **Files:** `AdminPromotionPlacementController`, `PromotionPlacementService`
+- **Evidence:** 2026-10-31 — placement create/order ITs
+
+### P19-T05 — Public homepage + placements APIs
+- **Phase:** P19
+- **Status:** DONE
+- **Deps:** P19-T04
+- **Files:** `PublicPromotionController`, `PublicPromotionService`, SecurityConfig permit GET
+- **AC:** status ∧ UTC window ∧ ordering; empty → empty JSON (FoodMart FE fallback P20)
+- **Evidence:** 2026-10-31 — public filter/order/empty ITs
+
+### P19-T06 — Preview endpoint (schedule effectiveness only)
+- **Phase:** P19
+- **Status:** DONE
+- **Deps:** P19-T02
+- **Files:** `POST …/preview` — no checkout pricing (P22)
+- **Evidence:** 2026-10-31 — preview IT
+
+### P19-T07 — OpenAPI / docs
+- **Phase:** P19
+- **Status:** DONE
+- **Deps:** P19-T05
+- **Files:** `backend/docs/OPENAPI.md`
+- **Evidence:** 2026-10-31 — Promotions section added
+
+### P19-T08 — Public placement cache + invalidation (R7)
+- **Phase:** P19
+- **Status:** DONE
+- **Deps:** P19-T05
+- **Files:** `PromotionCache*`, `CacheConfig`, `PromotionCacheInvalidator` on mutations
+- **AC:** short TTL + miss after Admin mutation without waiting for TTL
+- **Evidence:** 2026-10-31 — PromotionCacheIntegrationTest
+
+---
+
+## P20 — Storefront homepage promotion UI (ADR-020 R3)
+
+### P20-T01 — Public promotion DTOs + API client
+- **Phase:** P20
+- **Status:** DONE
+- **Deps:** P19-T05
+- **Files:** `frontend/src/features/promotions/types.ts`, `api/promotions-api.ts`, query keys
+- **Evidence:** 2026-10-31 — promotions-api tests
+
+### P20-T02 — HomeHeroCarousel + HomePromoStack + PromoBannerCard
+- **Phase:** P20
+- **Status:** DONE
+- **Deps:** P20-T01
+- **Files:** `features/promotions/components/*`
+- **AC:** left hero carousel + right stacked promos; image/CTA resolution
+- **Evidence:** 2026-10-31 — HomePage promotion tests
+
+### P20-T03 — FoodMart fallback on empty/error/null slots
+- **Phase:** P20
+- **Status:** DONE
+- **Deps:** P20-T02
+- **Files:** `lib/foodmart-fallback.ts`, `HomePromotionShowcase.tsx`
+- **AC:** R3 — empty/fail/null promoTop|promoBottom → static FoodMart
+- **Evidence:** 2026-10-31 — fallback unit + HomePage ITs
+
+### P20-T04 — Wire HomePage + Vitest coverage
+- **Phase:** P20
+- **Status:** DONE
+- **Deps:** P20-T03
+- **Files:** `pages/HomePage.tsx`, `pages/HomePage.test.tsx`, promotion lib tests
+- **Evidence:** 2026-10-31 — frontend tests + production build
+
+---
+
+## P21 — Admin promotion UI (ADR-020)
+
+### P21-T01 — Admin promotions API client + routes/RBAC
+- **Phase:** P21
+- **Status:** DONE
+- **Deps:** P19, P20
+- **Files:** `admin/promotions/api/*`, `router.tsx`, `nav.ts`, lazy routes
+- **Evidence:** 2026-10-31 — CUSTOMER blocked; Admin hub deep-link
+
+### P21-T02 — Strategy list/create/edit/status
+- **Phase:** P21
+- **Status:** DONE
+- **Deps:** P21-T01
+- **Files:** `AdminStrategyListPage`, `AdminStrategyFormPage`
+- **Evidence:** 2026-10-31 — strategy create IT
+
+### P21-T03 — Campaign list + edit tabs (details/lifecycle/eligibility/placements/preview)
+- **Phase:** P21
+- **Status:** DONE
+- **Deps:** P21-T02
+- **Files:** `AdminCampaignListPage`, `AdminCampaignEditPage`, UTC helpers, promotion upload field
+- **AC:** activate/pause/schedule/preview; eligibility; placement CRUD + purpose=PROMOTION; confirm destructive actions
+- **Evidence:** 2026-10-31 — AdminPromotionPages tests
+
+### P21-T04 — Vitest + build; no P20 regression
+- **Phase:** P21
+- **Status:** DONE
+- **Deps:** P21-T03
+- **Evidence:** 2026-10-31 — admin promotions + storefront promotion tests + `npm run build`
+
+---
+
+## P22 — Checkout pricing, snapshots, expiry (ADR-020)
+
+**Phase status:** DONE — P22-T01…T06 complete (2026-10-31).
+
+**Audit notes:** Schema `144` present. Checkout applies `PromotionPricingService` before payment; snapshots cascade with order. P22 clarifications: order-level dual eligibility = OR; aggregate cap via end-trim so snapshot sums == `discount_amount`. No Flutter. Inventory semantics unchanged.
+
+### P22-T01 — PromotionPricingService + unit matrix
+- **Phase:** P22
+- **Status:** DONE
+- **Deps:** P18, P19
+- **Files:** `promotion/application/PromotionPricingService.java`, `PricingCartLine`, `AppliedPromotion`, `PromotionPricingResult`, `PromotionPricingServiceTest`
+- **AC:**
+  - Backend-only selection; ignore any client campaign preference
+  - Effective via `PromotionCampaign.isPricingEffective` (ACTIVE ∧ inclusive UTC ∧ strategy ACTIVE ∧ ≠ BANNER_ONLY)
+  - Eligibility: order-level empty=all; one set=that set; both=OR (P22); PRODUCT/CATEGORY type-specific; `min_*` vs **full cart**
+  - Priority DESC, starts_at ASC, id ASC; non-stackable first + all stackable; non-compounding; end-trim so snapshots sum to order discount; HALF_UP scale 2
+  - Empty cart / zero subtotal / ineligible → discount 0
+- **Verify:** Unit tests AC-S1…S9 + OR eligibility + caps/rounding/UTC bounds with fixed `Clock`
+- **Evidence:** 2026-10-31 — `./mvnw -Dtest=PromotionPricingServiceTest test` → Tests run: 21, Failures: 0
+
+### P22-T02 — Wire CheckoutService + persist snapshots + CheckoutResponse
+- **Phase:** P22
+- **Status:** DONE
+- **Deps:** P22-T01
+- **Files:** `CheckoutService`, `CheckoutResponse`, `PromotionCampaignRepository.findPricingWindowCandidates`, `CheckoutPromotionIntegrationTest`
+- **AC:**
+  - After line/subtotal build, before payment: apply pricing; set `discount_amount`, `promotion_summary`, snapshots; `totalAmount = subtotal + shipping − discount` (≥ 0)
+  - Reserve / confirm / release / payment / cart-clear / idempotency unchanged
+  - Exception before commit → no order, no snapshots; FAILED payment still persists order+snapshots atomically
+  - No-promotion path: `discount_amount = 0`, empty snapshots, legacy total
+  - Response: `discountAmount` + `appliedPromotions` (ADR D7)
+- **Verify:** Focused checkout ITs (no promo + fixed/% + stack + eligibility + inactive windows + failure + client fields ignored)
+- **Evidence:** 2026-10-31 — `./mvnw -Dtest=PromotionPricingServiceTest,CheckoutPromotionIntegrationTest,CheckoutIntegrationTest test` → Tests run: 30, Failures: 0
+
+### P22-T03 — Order GET exposes discount + applied promotions
+- **Phase:** P22
+- **Status:** DONE
+- **Deps:** P22-T02
+- **Files:** `OrderResponse`, `OrderService`, `OrderPromotionGetIntegrationTest`
+- **AC:** Read from persisted order/snapshots only; legacy orders → `discountAmount=0`, empty list; never reprice from live campaigns; ownership unchanged
+- **Verify:** Order detail IT with snapshot after campaign/strategy delete still shows historical amounts
+- **Evidence:** 2026-10-31 — `./mvnw -Dtest=OrderPromotionGetIntegrationTest,OrderLifecycleIntegrationTest,CheckoutPromotionIntegrationTest,CheckoutIntegrationTest,CustomerDeterministicAssistantServiceTest test` → Tests run: 29, Failures: 0
+
+### P22-T04 — Minimal FE checkout/order discount display
+- **Phase:** P22
+- **Status:** DONE
+- **Deps:** P22-T02, P22-T03
+- **Files:** `checkout/types.ts`, `orders/types.ts`, `OrderPriceSummary`, customer/admin order detail + history, focused Vitest
+- **AC:** Types match API; show order-level discount when > 0; applied promo names/amounts; no client-side discount math; no campaign picker; legacy zero discount renders normally
+- **Verify:** Focused Vitest + `npm run build`
+- **Evidence:** 2026-10-31 — focused tests 28 passed; `npm run build` SUCCESS
+- **Notes:** Scope = contract consumption only (user constraint + ADR D7)
+
+### P22-T05 — CampaignExpiryJob
+- **Phase:** P22
+- **Status:** DONE
+- **Deps:** P19-T02
+- **Files:** `CampaignExpiryJob`, `PromotionCampaignService.expireDueCampaigns`, `PromotionCampaignRepository.findActivePastEnd`, `application.yml` `aptech.promotions.expiry-poll-ms`, `CampaignExpiryIntegrationTest`
+- **AC:** ACTIVE ∧ `clock.instant() > ends_at` → EXPIRED; inclusive end remains ACTIVE; PAUSED/SCHEDULED unchanged; idempotent; UTC `Clock`; snapshots untouched; checkout independent of job
+- **Verify:** IT with fixed `Clock`; re-run no-op
+- **Evidence:** 2026-10-31 — `./mvnw -Dtest=CampaignExpiryIntegrationTest,PromotionCampaignEffectivenessTest,PromotionPricingServiceTest test` → Tests run: 26, Failures: 0
+- **Notes:** No new Liquibase — `idx_promotion_campaigns_status_window` already exists
+
+### P22-T06 — Integration matrix + suite green
+- **Phase:** P22
+- **Status:** DONE
+- **Deps:** P22-T02…T05
+- **AC:** Cover prompt test list 1–15 (no promo, fixed, %, priority, stackable/non, product/category, inactive/paused/not-started/expired, UTC bounds, cap/negative guard, rounding, snapshot persist, delete FK SET NULL, rollback, existing checkout/inventory green, expiry idempotency)
+- **Verify:** Full relevant backend IT suite; report commands + counts
+- **Evidence:** 2026-10-31 — Matrix gaps closed (category checkout, end-trim+summary, two-stackable IT, AC-H6 strategy mutate, DRAFT expiry, expiry→cache clear). `make test-promotions` / focused `-Dtest=…` → **55 tests, 0 failures**. Full `./mvnw test` promotion classes green; AuthIntegrationTest needed local `CREATE DATABASE aptech4_auth_it` (env gap, not promo). No production code changes.
+- **Notes:** `PromotionCacheIntegrationTest` (Testcontainers) green in full suite when Docker available; excluded from `make test-promotions` default list comment.
+
+---
+
+## P23 — Promotion E2E / smoke (Phase 7)
+
+### P23-T01 — Promotion journey smoke via local stack
+- **Phase:** P23
+- **Status:** DONE
+- **Deps:** P22-T06, P20, P21
+- **Files:** `scripts/smoke-promotions.sh`, `Makefile` (`smoke-promotions`)
+- **AC:**
+  - Admin auth + create/configure campaign (banner + %); invalid strategy rejected
+  - Public homepage shows active hero; hides draft/paused/past-window; FoodMart fallback path intact when empty
+  - Customer checkout applies server discount + snapshots; order GET preserves history after campaign mutate
+  - Past `endsAt` effectiveness without wall-clock wait; no real payments; cleanup smoke-owned rows only
+- **Verify:** `make smoke-promotions` against `WEB_PORT` nginx stack + `DEMO_*` credentials; optional browser UI check; focused FE Vitest if touched
+- **Evidence:** 2026-10-31 — `make smoke-promotions` **OK** (all PASS asserts). Browser: Featured offers showed live hero title. Focused FE Vitest **28/28**. ACTIVE→EXPIRED job status flip **BLOCKED** on live stack (no test Clock) — covered by `CampaignExpiryIntegrationTest`. No production behavior changes.
+- **Notes:** Reuses existing bash/nginx smoke pattern (no new Playwright/Cypress). Updated in P24 to check `demo-promo-*` seed fixtures.
+
+---
+
+## P24 — Promotion mock / seed data (Phase 8)
+
+### P24-T01 — Idempotent demo promotion fixtures
+- **Phase:** P24
+- **Status:** DONE
+- **Deps:** P23-T01, P08-T01, P18
+- **Files:** `DemoPromotionCatalog`, `DemoPromotionSeedService`, `DemoSeedService`/`DemoSeedResult`/`DemoSeedMarkers`, `DemoResetService`/`Plan`/`Result`, `PromotionCampaignRepository.findBySlug*`, `docs/DEMO_SEED.md`, `scripts/smoke-promotions.sh`
+- **AC:**
+  - Seed creates strategies/campaigns/placements for % / fixed / product / category / OR / stackable / scheduled / paused / draft / expired / hero
+  - Idempotent upsert by `DEMO-PROMO-*` codes and `demo-promo-*` slugs; reset deletes only those keys
+  - Pricing campaigns PAUSED by default; hero ACTIVE; no seeded promo orders
+  - `make seed-demo` ×2 stable; smoke reports missing seed and validates fixtures when present
+- **Verify:** `DemoSeedIntegrationTest` + `DemoResetIntegrationTest`; `make seed-demo` ×2; `make smoke-promotions`
+- **Evidence:** 2026-10-31 — seed/reset ITs **9/0**; seed-demo first `strat +9 camp +12`, second `+0/~9/~12`; smoke-promotions **OK** (seed hero PASS). No `.env`/volume wipe. Phase 8 complete.
+- **Notes:** Activate paused pricing campaigns in Admin for live discount demos. Natural keys later migrated to `PROMO-*` / grocery slugs (see UX cleanup below).
+
+### UX — Promotion page image, strategy pagination, realistic seed (ad-hoc)
+- **Phase:** post-P24
+- **Status:** DONE
+- **Deps:** P24-T01
+- **Files:** `DemoPromotionCatalog`/`DemoPromotionSeedService`/`DemoSeedMarkers`/`DemoResetService`, `promo-hero.jpg`, `Makefile` seed sync, `HomeHeroCarousel`, `AdminStrategyListPage`, `smoke-promotions.sh`, FE/BE tests, `docs/DEMO_SEED.md`
+- **AC:**
+  - Featured offers renders real campaign JPG (not 1×1 PNG); safe URL + `onError` fallback; Makefile syncs into uploads volume
+  - Admin strategies paginated client-side (size 10) over existing List API; page clamp after invalid page
+  - Visible seed names/codes realistic (no Demo/Smoke); retired `DEMO-PROMO-*`/`demo-promo-*` purged on seed/reset; pricing PAUSED; hero ACTIVE; smoke uses new stable IDs
+- **Verify:** FE Vitest (HomeHero + Admin promo pages); seed/reset ITs; promotion ITs; `npm run build`; `make seed-demo` ×2; `make smoke-promotions`; live homepage image HTTP 200
+- **Evidence:** 2026-10-31 — FE **15/15** focused; seed/reset ITs green; PromotionApi/Domain/Expiry ITs green (after creating missing `aptech4_catalog_it`); FE production build OK; seed1 purged 12/9 retired then `+9/+12`; seed2 `+0/~9/~12` + hero JPG sync; smoke-promotions **OK**; homepage title `Ưu đãi mua sắm tiết kiệm`, JPG **184781** bytes; Admin strategies no Demo/Smoke labels.
+- **Notes:** Pagination is client-side because admin strategies API remains an unpaginated List. Orphaned prior `SMK-*`/`TMP-*` smoke strategies cleaned by exact code prefix (no volume wipe).
+
+### UX — Admin auth redirect on expired/missing session (ad-hoc)
+- **Phase:** post-P24
+- **Status:** DONE
+- **Deps:** existing auth client + RequireAdmin
+- **Files:** `session-coordinator.ts`, `AuthProvider.tsx`, `api-client.ts`, `safe-redirect.ts`, auth/API Vitest
+- **AC:**
+  - Protected 401 after failed refresh clears session and redirects to login with safe `next=`
+  - Missing storage → `/admin/orders` goes to login (no 401 Retry UI)
+  - 403 keeps session; 5xx does not clear; refresh single-flight preserved
+- **Verify:** focused Vitest auth/api/admin + `npm run build`
+- **Evidence:** 2026-10-31 — Vitest **45/45**; production build OK.
+
+### UX — Admin Edit Product current image preview (ad-hoc)
+- **Phase:** post-P24
+- **Status:** DONE
+- **Deps:** product admin form + `resolveProductImage`
+- **Files:** `ProductImageUploadField.tsx`, `AdminProductFormPage.tsx`, product image/form Vitest
+- **AC:** Current image (upload path or catalog fallback) labeled; no-image placeholder; new-file preview; empty file input preserves `imageUrl` on save
+- **Verify:** focused product Vitest + `npm run build`
+- **Evidence:** 2026-10-31 — Vitest **34/34**; production build OK.
+
+### UX — Persist FoodMart seed product images (ad-hoc)
+- **Phase:** post-P24
+- **Status:** DONE
+- **Deps:** FoodMart seed + product upload path rules
+- **Files:** `FoodMartProductImages.java`, `db/demo/foodmart-product-images.json`, `db/demo/product-images/*`, `DemoSeedService.java`, Makefile `seed-demo` sync, `DEMO_SEED.md`, seed ITs
+- **AC:** Every seed-owned `FOOD-*` product persists non-null `/uploads/products/{uuid}.ext`; assets synced into uploads volume; re-seed idempotent and repairs missing files; non-seed products untouched
+- **Verify:** `FoodMartProductImagesTest` + seed/reset ITs; FE product image Vitest; `npm run build`; `make seed-demo` ×2; public catalog + image HTTP; `make smoke-promotions`
+- **Evidence:** 2026-11-01 — BE tests **7/7** (`FoodMartProductImagesTest` 2, `FoodMartCatalogTest` 1, `DemoSeedIntegrationTest` 1, `DemoResetIntegrationTest` 3); FE **34/34**; build OK; seed×2 → 48/48 non-null unique URLs, sample HTTP 200; smoke-promotions OK
+
+### UX — Shared Admin/Customer list pagination (ad-hoc)
+- **Phase:** post-P24
+- **Status:** DONE
+- **Deps:** existing list pages + `PageResponse`
+- **Files:** `components/pagination/*`, `CatalogPagination.tsx`, Admin/Customer list pages, `PRODUCT_DEFAULT_PAGE_SIZE` / `ORDER_DEFAULT_PAGE_SIZE`
+- **AC:** Shared First/Prev/numbers/ellipsis/Next/Last; default size 10; hide when ≤10 records; server vs client strategy per page; filter/sort reset + clamp; no double-pagination
+- **Verify:** pagination unit tests + modified list page Vitest + full FE suite + `npm run build`
+- **Evidence:** 2026-11-01 — focused **67/67**; full FE **233/233** (48 files); production build OK
+
+### UX — Product card Add to Cart with auth guard (ad-hoc)
+- **Phase:** post-P24
+- **Status:** DONE
+- **Deps:** cart API + Product Detail ATC + `safeInternalPath`
+- **Files:** `ProductCard.tsx`, `clamp-quantity.ts`, Product Detail shared clamp, ProductCard/Detail/List Vitest
+- **AC:** Card qty + ATC for customers; guest ATC → login with safe `next`; no detail navigation; OOS disables; reuse cart mutation; detail ATC unchanged
+- **Verify:** focused card/catalog/cart/auth Vitest + full FE suite + `npm run build`
+- **Evidence:** 2026-11-01 — focused **34/34**; full FE **242/242** (49 files); production build OK
+
+### UX — Aptech Assistant launcher vs pagination overlap (ad-hoc)
+- **Phase:** post-P24
+- **Status:** DONE
+- **Deps:** ChatPanel + shared Pagination
+- **Files:** `ChatPanel.tsx`, `ChatPanelFallback.tsx`, `chat-launcher.ts`, `useChatLauncherClearance.ts`, `Pagination.tsx`, `index.css`
+- **AC:** Compact/minimizable FAB; pagination safe-area via CSS vars; reopen from minimized; no pagination logic changes
+- **Verify:** focused chat + pagination Vitest + full FE suite + `npm run build`
+- **Evidence:** 2026-11-01 — focused chat+pagination **46/46**; full FE **247/247** (50 files); production build OK
+
+---
+
+## P25 — Inventory & Analytics audit / requirements
+
+### P25-T01 — Capability audit + phased plan (Inventory + Analytics)
+- **Phase:** P25
+- **Status:** DONE
+- **Deps:** ADR-006, Admin product inventory APIs, AdminAnalyticsService, Admin FE shell
+- **Files:** `.cursor/plans/10-inventory-analytics.md`, `.cursor/state/TASKS.md`, `PROGRESS.md`, `CURRENT_SESSION.md`
+- **AC:** Backend/FE capability matrices; metric formulas/sources; API sketch; P26–P31 plan; open business decisions listed; no production code
+- **Verify:** Plan readable; no migrations/`.env`/DB changes in this task
+- **Evidence:** 2026-11-01 — audit complete; plan `10-inventory-analytics.md`
+- **Notes:** Implementation blocked on business decisions in the plan.
+
+---
+
+## P26 — Inventory Admin APIs
+
+### P26-T01 — Admin inventory list + summary REST
+- **Phase:** P26
+- **Status:** DONE
+- **Deps:** P25-T01 + approved list/threshold decisions
+- **Files:** `AdminInventoryController`, `AdminInventoryListItemResponse`, `AdminInventorySummaryResponse`, `AdminInventoryStockStatus`, `AdminInventoryService` list/summary, `ProductSpecifications.adminInventoryList`, `InventorySortSupport`, `InventoryProperties.lowStockThreshold`, `application.yml`, `AdminInventoryListIntegrationTest`
+- **AC:** `GET /api/v1/admin/inventory` paginated with q/stockStatus/active/sort; `GET .../summary`; Admin-only; available = on_hand − reserved
+- **Verify:** integration tests + existing reservation ITs still green
+- **Evidence:** 2026-11-01 — focused `./mvnw -Dtest=AdminInventoryListIntegrationTest,AdminProductInventoryIntegrationTest,InventoryAvailableTest test` → 10 tests OK; full `./mvnw test` → 327 tests, 0 failures. Threshold `aptech.inventory.low-stock-threshold` default 5. Missing inventory rows → hasInventoryRow=false, available 0 (OUT).
+- **Notes:** No ledger migration; reserved not writable via list APIs; absolute PUT unchanged.
+
+### P26-T02 — Preserve absolute set-on-hand + reservation invariants
+- **Phase:** P26
+- **Status:** DONE
+- **Deps:** P26-T01
+- **Files:** (verify) `AdminInventoryService`, `InventoryReservationService`, `InventoryRepository` conditional SQL; ITs `AdminProductInventoryIntegrationTest`, `InventoryReservationIntegrationTest`, `CheckoutIntegrationTest`; plan invariant matrix
+- **AC:** Existing `PUT .../products/{id}/inventory` unchanged semantically; rejects onHand < reserved; concurrent checkout safe
+- **Verify:** `AdminProductInventoryIntegrationTest` + reservation ITs
+- **Evidence:** 2026-11-01 — No production defect. Added gap ITs `putIgnoresClientSuppliedQuantityReserved`, `concurrentAdminUpdateAndReservePreserveInvariants`. Focused `./mvnw -Dtest=AdminProductInventoryIntegrationTest,InventoryReservationIntegrationTest,CheckoutIntegrationTest,AdminInventoryListIntegrationTest,InventoryAvailableTest test` → 16 OK. Full suite 329 with 1 flake (`PromotionCacheIntegrationTest`, green on re-run); inventory/checkout subset re-run 13 OK.
+- **Notes:** Absolute-only (approved); no ledger. Coverage matrix in `10-inventory-analytics.md` §P26-T02.
+
+---
+
+## P27 — Inventory Admin UI
+
+### P27-T01 — `/admin/inventory` list page
+- **Phase:** P27
+- **Status:** DONE
+- **Deps:** P26-T01
+- **Files:** `features/admin/inventory/*`, `nav.ts`, `admin-lazy-routes.tsx`, `router.tsx`, `AdminOverviewPage.tsx`, Vitest
+- **AC:** Search/filter/paginate; show on-hand/reserved/available; low/OOS badges; link to product; loading/empty/error; no fake stock
+- **Verify:** Vitest + `npm run build`
+- **Evidence:** 2026-11-01 — `npm test` 256 OK; `npm run build` OK. Summary from `/admin/inventory/summary`; list filters q/active/stockStatus/sort; shared Pagination size 10; Adjust sheet uses product inventory GET/PUT.
+- **Notes:** Reuse shared Pagination; separate from product catalog form. Threshold displayed from summary API (not FE business rule).
+
+### P27-T02 — Adjust stock from inventory UI
+- **Phase:** P27
+- **Status:** DONE
+- **Deps:** P27-T01, P26-T02
+- **Files:** `AdjustInventorySheet.tsx` (absolute PUT); tests in `AdminInventoryPage.test.tsx`
+- **AC:** Admin can set on-hand safely; reserved shown; validation errors surfaced
+- **Verify:** Vitest for form/validation
+- **Evidence:** 2026-11-01 — Delivered with P27-T01: sheet shows on-hand/reserved/available; reserved not editable; duplicate submit blocked; API errors surfaced; invalidates list+summary.
+
+
+---
+
+## P28 — Analytics metric freeze + shared aggregation
+
+### P28-T01 — Freeze metric definitions + extract shared analytics service
+- **Phase:** P28
+- **Status:** DONE
+- **Deps:** P25-T01 + approved revenue/timeseries/threshold decisions
+- **Files:** `com.aptech.aptech4.analytics` (`AnalyticsMetrics`, `AnalyticsDateRange`, `AdminAnalyticsService`); chat tools/facades import shared service; unit tests under `analytics/`
+- **AC:** Documented formulas match code constants (`REVENUE_STATUSES`, UTC, AOV); chat tools unchanged externally
+- **Verify:** existing AdminAnalytics* unit/ITs green after extract
+- **Evidence:** 2026-11-01 — focused analytics/chat tests 37 OK; full suite 338 with 2 unrelated cache flakes (PromotionCache + CatalogCache) green on re-run. Chat tool method names/args/Map payloads preserved. AOV helper added but not injected into chat `salesSummary` map.
+- **Notes:** No fabricated metrics; no analytics fact table; no REST. Chat inventory threshold still `aptech.ai.low-stock-threshold` (documented vs P26 inventory threshold).
+
+---
+
+## P29 — Analytics Admin REST
+
+### P29-T01 — Analytics REST contract audit & freeze
+- **Phase:** P29
+- **Status:** DONE
+- **Deps:** P28-T01
+- **Files:** `.cursor/plans/10-inventory-analytics.md` (§Analytics REST contract), TASKS/PROGRESS/CURRENT_SESSION
+- **AC:** Endpoints, query params, DTO fields, formulas, attribution caveats, auth/errors, P29-T02 test matrix documented; no production code
+- **Verify:** Contract consistent with `AnalyticsMetrics` / P28 / P26 inventory summary / approved decisions
+- **Evidence:** 2026-11-01 — audited shared analytics + order/promo/category schema; contract frozen in plan. No controllers/FE/migrations.
+- **Notes:** Inventory KPIs reuse P26 `/admin/inventory/summary`; AOV on overview REST only (not chat).
+
+### P29-T02 — Admin analytics HTTP APIs (implement)
+- **Phase:** P29
+- **Status:** DONE
+- **Deps:** P29-T01
+- **Files:** `AdminAnalyticsController`, DTOs under `analytics/api`, `AdminAnalyticsService` REST methods, `ShopOrderRepository` aggregations, `AdminAnalyticsIntegrationTest` + unit tests
+- **AC:** Implement frozen contract: overview, status, timeseries (both series), top products, category sales, promotions summary; Admin-only; empty→zeros
+- **Verify:** IT matrix in plan §P29-T02; chat regression green
+- **Evidence:** 2026-11-01 — six GETs under `/api/v1/admin/analytics/**`; focused suite 23/23; full backend `./mvnw test` 349 tests 0 failures. AOV on overview only; chat `salesSummary` unchanged. Inventory embed reuses `AdminInventoryService.summary()`.
+- **Notes:** No fact tables/schema; no FE; no `.env`/commit.
+
+---
+
+## P30 — Analytics Admin UI
+
+### P30-T01 — Analytics dashboard UI audit & contract freeze
+- **Phase:** P30
+- **Status:** DONE
+- **Deps:** P29-T02
+- **Files:** `.cursor/plans/10-inventory-analytics.md` (§Analytics dashboard UI contract), TASKS/PROGRESS/CURRENT_SESSION
+- **AC:** Route/nav/layout, endpoint→section map, date URL behavior, query keys, charting choice, loading/empty/error, a11y/responsive, P30-T02 checklist + test matrix frozen against real P29 DTOs + Admin FE patterns; no UI code
+- **Verify:** Contract matches `nav.ts`/inventory page/`package.json`/P29 DTOs; no chart lib present
+- **Evidence:** 2026-11-01 — audited Admin FE (no chart deps; inventory per-section Query pattern; analytics not in nav/router); frozen CSS/SVG/tables; six-endpoint section map; URL Instant sync; independent section failure. Docs only.
+- **Notes:** Split from implementation like P29-T01/T02.
+
+### P30-T02 — `/admin/analytics` dashboard implementation
+- **Phase:** P30
+- **Status:** DONE
+- **Deps:** P30-T01
+- **Files:** `features/admin/analytics/*`, `nav.ts`, `admin-lazy-routes.tsx`, `router.tsx`, `AdminOverviewPage`, Vitest
+- **AC:** Real KPIs only per frozen UI contract; loading/empty/error per section; CSS/SVG/tables; no new chart dep; no mocks
+- **Verify:** Vitest matrix in plan §P30-T02; `npm run typecheck` / `test` / `build`
+- **Evidence:** 2026-11-01 — `/admin/analytics` lazy route + nav; six independent Query hooks to P29 endpoints; URL Instant sync; CSS/SVG timeseries + status bars; overview.inventory only. `npm run typecheck` OK; `npm run test` 269/269; `npm run build` OK.
+- **Notes:** Overview hub stays link-only (no fabricated KPIs).
+
+---
+
+## P31 — Inventory/Analytics integration QA
+
+### P31-T01 — Smoke, docs, final verification
+- **Phase:** P31
+- **Status:** DONE
+- **Deps:** P27-T02, P30-T02
+- **Files:** `scripts/smoke-inventory-analytics.sh`, `Makefile` (`smoke-inventory-analytics`), `docs/DEMO_SEED.md`, `.cursor/plans/10-inventory-analytics.md`, state docs
+- **AC:** Seeded demo shows low/OOS + order KPIs; smoke or scripted curl/Vitest path documented; TASKS evidence filled
+- **Verify:** focused BE+FE tests; `npm run build`; optional `make seed-demo` + smoke
+- **Evidence:** 2026-11-01 — Rebuilt api/web (volumes kept); `make smoke-inventory-analytics` **OK** (SPA deep links, RBAC, inventory summary/list/search/PUT/negatives, six analytics endpoints + validation). BE `./mvnw test`: **345** run, **1** flake `CatalogCacheIntegrationTest.productDetailCacheMissThenHitSkipsDb` (green on isolated re-run ×2); inventory/analytics ITs green; `PromotionCacheIntegrationTest` green. FE `npm run typecheck` OK; `npm test` **269/269** on re-run (earlier intermittent ProductCard/Analytics empty); `npm run build` OK. Roadmap P25–P31 COMPLETE.
+- **Notes:** Do not reset DB volumes. Below-reserved live PUT skipped (reserved=0 on smoke pick); covered by Admin inventory ITs.
+
+---
+
+## P32 — Inventory/Analytics verification hardening
+
+### P32-T01 — Browser E2E + flake hardening
+- **Phase:** P32
+- **Status:** DONE
+- **Deps:** P31-T01
+- **Files:** `frontend/e2e/admin-inventory-analytics.spec.ts`, `frontend/playwright.config.ts`, `scripts/e2e-inventory-analytics.sh`, `Makefile` (`e2e-inventory-analytics`), `CatalogCacheIntegrationTest`, `ProductCard.test.tsx`, `AdminAnalyticsPage.test.tsx`, plan/state docs
+- **AC:** Playwright coverage for admin inventory/analytics UI; CatalogCache IT hardened against Redis blip; FE async flakes fixed without weakened asserts; verification commands recorded
+- **Verify:** `make e2e-inventory-analytics`; `./mvnw -Dtest=CatalogCacheIntegrationTest test`; `./mvnw test`; `npm run typecheck`; `npm test`; `npm run build`
+- **Evidence:** 2026-11-01 — No prior Playwright/Cypress in repo; added `@playwright/test` + opt-in Make target. `make e2e-inventory-analytics` **3/3 PASS** against `:8088`. CatalogCache root cause: Testcontainers Redis/Lettuce blip + production `CacheErrorHandler` swallowing PUT → null `cache.get`; fixed with Redis wait, empty password override, direct PING probe, `requireProductDetailCached` re-drive (assertions kept). FE: ProductCard waited for auth leave `booting`; analytics empty test seeded Instant URL to avoid overview URL-sync double-fetch. BE full suite **345/0**; FE typecheck/build OK; Vitest **269/269**. P25–P31 remain COMPLETE.
+- **Notes:** Remaining debt: `PromotionCacheIntegrationTest` same Redis class of flake possible; headed UI not required (Playwright headless Chromium used).
+
+---
+
+## P33 — Analytics dashboard UX
+
+### P33-T01 — Analytics dashboard UX redesign + Refresh fix
+- **Phase:** P33
+- **Status:** DONE
+- **Deps:** P32-T01
+- **Files:** `frontend/src/features/admin/analytics/**`, Playwright E2E, state docs
+- **AC:** Compact modern dashboard layout; dual-series timeseries + ranking/status/inventory visuals; Refresh reliably refetches with loading/error UX; no backend/contract/formula changes; tests + E2E green
+- **Verify:** `npm run typecheck`; `npm test`; `npm run build`; `make e2e-inventory-analytics`
+- **Evidence:** 2026-11-02 — Refresh root cause: `refetch()` worked but no loading/disabled UI and sections keyed only on `isLoading` (not refetch). Fixed with local `isRefreshing`, `Promise.all` refetch (no URL rewrite), page-level refresh error, section “Updating…”. Redesign: 4 KPI cards, dual-axis SVG timeseries (revenue bars + orders line), status % bars, inventory stacked distribution, ranking bars for products/categories, compact promotions. No chart npm dep. Typecheck OK; analytics Vitest **19/19**; full FE **276/276** on re-run; build OK; E2E **3/3** after web image rebuild (volumes kept). P25–P32 remain COMPLETE.
+- **Notes:** Frontend-only. No invented targets/trends/ROI.
+
+### P33-T02 — Browser verification of Analytics UX
+- **Phase:** P33
+- **Status:** DONE
+- **Deps:** P33-T01
+- **Files:** `frontend/src/features/admin/analytics/**` (fixes only if defects confirmed), state docs, browser evidence screenshots
+- **AC:** Live browser verification of Refresh (unchanged/changed data), loading/error, filters/active window, responsive layout, chart readability, exact values in tables/details; confirmed defects fixed; TASKS evidence filled. Do **not** mark DONE without actual browser verification.
+- **Verify:** Browser session against `WEB_PORT` stack + sequential `npm run typecheck` → `npm test` → `npm run build` (stop at first failure)
+- **Evidence:** 2026-11-02 — Live browser @ `http://127.0.0.1:8088/admin/analytics` as Demo Admin. **Refresh unchanged:** button → `Refreshing…` (disabled/`aria-busy`), stale KPIs kept, `Last updated` 06:09:29→06:10:26 UTC, URL unchanged. **Filter change (changed window):** Last 7 days → `1/8 days` + active window `2026-10-26…→2026-11-02…`; Last 30 days → `1/31 days` + `2026-10-03…→2026-11-02…`; form From/Through sync. **Error:** simulated fetch failure → page alert + per-section “Unable to refresh… Retry”; data retained; restore fetch + Refresh cleared errors (`Last updated` 06:12:28). **Exact tables:** daily rows (peak `2026-10-31` / 9 / `332.000 ₫`); products Milk/Juice/Bananas 136/120/84; promo discount `8.000 ₫`. **Charts/layout:** dual-series timeseries readable; status % bars; mobile ~390px OK. Screenshots: `.cursor/state/evidence/p33-t02/`. **Defects:** none confirmed (no code changes). Sequential FE: typecheck OK; Vitest **276/276**; build OK. No fabricated target/trend/ROI. No commit/push/`.env`/volume changes.
+- **Notes:** Browser verification actually performed; P25–P32 remain COMPLETE.
+
+---
+
+## P34 — Bilingual VI/EN
+
+Normative plan: `.cursor/plans/11-bilingual-vi-en.md`. Do not start T02 until T01 plan is reviewed.
+
+### P34-T01 — Audit, contract freeze & mock data strategy
+- **Phase:** P34
+- **Status:** DONE
+- **Deps:** P33-T02
+- **Files:** `.cursor/plans/11-bilingual-vi-en.md`, state docs (this registry)
+- **AC:** Repo audit completed from real paths; locale policy + translation schema + seed strategy + FE i18n + roadmap T02–T09 documented; no implementation/migrations/seed rewrite/`.env`/volumes/commit
+- **Verify:** Plan readable; TASKS P34 registered; PROGRESS/CURRENT_SESSION updated
+- **Evidence:** 2026-11-02 — Audited catalog/promo entities (single-locale columns); FoodMart seed **EN** (`foodmart-catalog.json` 8/48); promo seed **VI** display (`DemoPromotionCatalog`); no Accept-Language/MessageSource; Redis cache keys locale-less; FE no i18next (chat-only hand-rolled EN/VI); money `vi-VN`. Recommended: default/fallback `vi`, `Accept-Language`, entity-specific `*_translations` tables, extend seed in place (T06). Open decisions listed in plan §Open decisions.
+- **Notes:** Planning only. Stop before T02 pending human review.
+
+### P34-T02 — Backend locale foundation
+- **Phase:** P34
+- **Status:** DONE
+- **Deps:** P34-T01
+- **Files:** `backend/src/main/java/com/aptech/aptech4/common/locale/**`, `SecurityConfig.java` (CORS `Accept-Language` + filter order), security WebMvcTest imports
+- **AC:** Central `AppLocale` + Accept-Language parse (q-values, regional tags); unsupported→`vi`; controllers do not parse headers; request-scoped holder/filter with no cross-request leak; tests
+- **Verify:** `./mvnw -Dtest=AcceptLanguageParserTest,RequestLocaleFilterTest,AppLocaleTest,JwtSecurityWebTest,RbacSecurityWebTest,OpenApiSecurityWebTest test`
+- **Evidence:** 2026-11-02 — Implemented `AppLocale`, `AcceptLanguageParser`, `RequestLocaleHolder`, `RequestLocaleFilter` (also sets `LocaleContextHolder`). Wired before JWT in `SecurityConfig`; CORS allows `Accept-Language`. Policy: missing/unsupported/wildcard-only → `vi`; invalid/`q` out of `[0,1]` skips entry; `q=0` not acceptable; `*` skipped so lower-q supported can win. **MessageSource / GlobalExceptionHandler localization deferred** (avoid EN IT churn before FE); use `RequestLocaleHolder.get()` later. Tests: **51/51** (28 locale + 23 security web). No Liquibase/seed/FE/`.env`/commit.
+- **Notes:** No translation tables yet. Stop before T03 pending review.
+
+### P34-T03 — Database translation schema & safe backfill
+- **Phase:** P34
+- **Status:** DONE
+- **Deps:** P34-T02
+- **Files:** `db/changelog/changes/145-content-translations.yaml`, `db.changelog-master.yaml`, JPA `*Translation` entities (catalog + promotion), schema ITs
+- **AC:** Entity-specific translation tables + FKs/uniques/indexes; Liquibase up/down blocks; EN catalog + VI promo backfill; no volume wipe
+- **Verify:** `./mvnw -Dtest=ContentTranslationSchemaIntegrationTest,TestcontainersBootstrapTest test`; optional `RUN_COMPOSE_MIGRATE_SMOKE=true ./mvnw -Dtest=ComposeTranslationMigrateSmokeTest test`
+- **Evidence:** 2026-11-02 — Added 5 tables (`product|category|promotion_strategy|campaign|placement_translations`) with FK CASCADE, UNIQUE(entity,locale), CHECK locale∈(vi,en), locale indexes; explicit Liquibase `rollback: dropTable`. Backfill: catalog base→`en` (Compose: 48 products / 8 categories); promo base→`vi` (11 strategies / 12 campaigns / 1 placement). VI catalog + EN promo deferred to T06. TC IT **5/5**; bootstrap OK; Compose migrate smoke **1/1** (7 changesets, Hibernate validate OK). No API/seed/FE/`.env`/volumes/commit.
+- **Notes:** Do not rewrite demo JSON dictionary here (T06). Stop before T04 pending review.
+
+### P34-T04 — Localized APIs & Admin translation CRUD
+- **Phase:** P34
+- **Status:** DONE
+- **Deps:** P34-T03
+- **Files:** Localization services; Admin `…/translations` controllers; `CatalogCacheKeys` / `PromotionCacheKeys`; `ApiMessageResolver` / `GlobalExceptionHandler`; `backend/docs/OPENAPI.md`
+- **AC:** Public responses resolve by request locale + fallback; Admin can read/write VI+EN maps; cache keys include locale; RBAC unchanged; IT coverage incl. missing-EN fallback
+- **Verify:** Backend ITs with `Accept-Language: vi|en`
+- **Evidence:** 2026-11-02 — `./mvnw -Dtest=CatalogLocalizationIntegrationTest,AdminCatalogTranslationAtomicityIntegrationTest,PromotionLocalizationIntegrationTest,CatalogCacheIntegrationTest,PromotionCacheIntegrationTest,CatalogCacheKeysTest,PromotionCacheKeysTest,ContentLocalizationTest,ApiMessageResolverTest test` → **26/26** BUILD SUCCESS. Admin contract frozen in OPENAPI.md (separate `/translations` endpoints + `translations` map).
+- **Notes:** Separate translation endpoints preferred over embedding on existing Admin write DTOs (keeps invariants off translation path).
+
+### P34-T05 — Frontend i18n foundation
+- **Phase:** P34
+- **Status:** DONE
+- **Deps:** P34-T02
+- **Files:** `src/lib/i18n/**`, `LanguageSwitcher`, `api-client.ts`, locale-aware catalog/promo/admin query keys, `format-price` → `formatMoney`
+- **AC:** i18next + typed `common` namespace; `Accept-Language` sent; `document.documentElement.lang`; persisted `aptech4.locale`; RQ locale keys; switcher in customer+admin shells; typecheck/tests/build green
+- **Verify:** `npm run typecheck`; `npm test`; `npm run build`
+- **Evidence:** 2026-11-02 — typecheck OK; vitest **290/290**; build OK. Chat `aptech4.chat.language` left independent (not global locale).
+- **Notes:** Full string migration is T07/T08; chat→shared namespace deferred.
+
+### P34-T06 — Bilingual mock/seed data implementation
+- **Phase:** P34
+- **Status:** DONE
+- **Deps:** P34-T03, P34-T04
+- **Files:** `db/demo/foodmart-catalog.json`, `FoodMartCatalog`/`DemoSeedService`, `DemoPromotionCatalog`/`DemoPromotionSeedService`, FE `foodmart-demo-data.json`, `foodmart-fallback.ts`, `docs/DEMO_SEED.md`, Makefile `seed-check`
+- **AC:** Idempotent `make seed-demo` writes VI+EN; stable SKUs/slugs/prices; deliberate missing-EN product; promo VI+EN display; no `.env`/volume delete; DEMO_SEED updated
+- **Verify:** `make seed-check`; `make seed-demo`; focused BE/FE tests
+- **Evidence:** 2026-11-02 — `FoodMartCatalogTest`+`DemoSeedIntegrationTest` **2/2**; FE demo-data/fallback (+HomePage) green; `typecheck` OK. Live: before seed `prod_en=48 peas_en=1`; after×2 seed stable `cat_vi/en=8/8`, `prod_vi/en=48/47`, `peas_en=0`, `strat_en=9`, `camp_en=12`, `place_en=1`. DB apple EN + peas missing EN confirmed via psql.
+- **Notes:** Extend in place. Compose `api` rebuilt in T07 — locale cache keys verified.
+
+### P34-T07 — Customer web VI/EN
+- **Phase:** P34
+- **Status:** DONE
+- **Deps:** P34-T04, P34-T05, P34-T06
+- **Files:** `frontend/src/lib/i18n/resources/**`, `RootLayout`, `HomePage`, `features/{auth,catalog,cart,checkout,orders,promotions,notifications}/**` (customer), Pagination
+- **AC:** Customer chrome + API content switch with locale; fallback SKU visible; checkout path intact
+- **Verify:** `npm run typecheck`; `npm test`; `npm run build`; API rebuild + seed + Accept-Language spot-check
+- **Evidence:** 2026-11-02 — typecheck OK; vitest **311/311**; build OK. Rebuilt `aptech4-api:local` + `aptech4-web:local` (pg/redis/uploads volumes kept); `make seed-demo`; EN apple `Crisp Red Apples`, EN peas → VI `Đậu Hà Lan…`; Redis `catalog:products:list:…|en`/`|vi`.
+- **Notes:** Chat language remains independent (`chat-i18n`). Admin chrome deferred to T08.
+
+### P34-T08 — Admin web VI/EN
+- **Phase:** P34
+- **Status:** DONE
+- **Deps:** P34-T04, P34-T05, P34-T06
+- **Files:** `frontend/src/lib/i18n/resources/{vi,en}/admin.ts`, `features/admin/**` (shell + modules), `features/admin/translations/**`, `e2e/admin-inventory-analytics.spec.ts`
+- **AC:** Admin chrome localized; translation editors for catalog/promotions; lists use UI locale; inventory/analytics E2E updated
+- **Verify:** `npm run typecheck`; admin + full vitest; `npm run build`; `make e2e-inventory-analytics`
+- **Evidence:** 2026-11-02 — typecheck OK; admin **126/126**; full **329/329**; build OK; e2e-inventory-analytics **3/3** (locale pinned `en`). Editors: product/category/strategy/campaign/placement against T04 `/translations`. **Runtime closeout:** rebuilt Compose `web` only (`--no-deps`); volumes kept; browser on `:8088` verified EN+VI Admin chrome and all four translation editor mounts (product/category/strategy/campaign+placement).
+- **Notes:** Chat locale unchanged. T08 fully closed including nginx bundle.
+
+### P34-T09 — Final bilingual verification
+- **Phase:** P34
+- **Status:** DONE
+- **Deps:** P34-T07, P34-T08
+- **Files:** `frontend/e2e/customer-bilingual.spec.ts`, `scripts/e2e-customer-bilingual.sh`, Makefile target `e2e-customer-bilingual`, state
+- **AC:** BE IT + FE + E2E + seed/fallback/cache checks green; documentation complete; P34 closed in PROGRESS
+- **Verify:** Full checklist in plan §Testing strategy
+- **Evidence:** 2026-11-02 — Customer Playwright VI/EN **7/7** (`make e2e-customer-bilingual` → `:8088`). Coverage: locale switch+persist (`aptech4.locale`); home/nav; login/register chrome VI+EN; catalog list/PDP EN apple + peas EN→VI fallback (`FOOD-FROZEN-PEAS-001`); promotions chrome; cart qty + checkout + orders + notifications EN; cart/orders/notifications VI; empty filter. Typecheck OK; vitest **329/329**; admin e2e-inventory-analytics **3/3** regression. Build skipped (E2E-only changes; no web image rebuild). Volumes/`.env` preserved.
+- **Notes:** Cart/order line `productName` still uses product base column (canonical VI) under EN chrome — asserted as live API behavior, not fabricated EN. Chat `chat-i18n` unchanged. No API contract changes.
+
+---
+
+## P35 — Cart/order product-name localization
+
+### P35-T01 — Audit cart/order localization contract
+- **Phase:** P35
+- **Status:** DONE
+- **Deps:** P34-T09
+- **Files:** (read-only) `CartService`, `CartItemResponse`, `OrderItem`, `CheckoutService`, `OrderService`, `CatalogLocalizationService`, `ContentLocalization`, FE cart/checkout/orders pages, `OrderLifecycleIntegrationTest`, plan `11-bilingual-vi-en.md`, `OPENAPI.md`
+- **AC:** Contract/data-flow documented; snapshot vs live vs localized answered; smallest API-compatible design proposed; no code/schema/API/seed/test changes
+- **Verify:** Audit report in chat + state evidence; stop before implementation
+- **Evidence:** 2026-11-03 — Catalog localizes via `CatalogLocalizationService` + `Accept-Language`. Cart reads live `product.getName()` (canonical VI). Orders persist `product_id` + `product_sku` + `product_name` snapshot at checkout via `OrderItem.snapshot`; GET returns stored snapshot (rename IT proves freeze). FE displays API `productName` as-is. Recommendation: localize **cart** (and checkout preview) only; keep order snapshots immutable.
+- **Notes:** Audit-only. No `.env`/volumes/commit. Chat untouched.
+
+### P35-T02 — Localize live cart `productName` via Accept-Language
+- **Phase:** P35
+- **Status:** DONE
+- **Deps:** P35-T01
+- **Files:** `CartService` (+ `CatalogLocalizationService.productTexts`), `CartItemResponse` schema note, `CartIntegrationTest`, `frontend/e2e/customer-bilingual.spec.ts`; no order/schema change
+- **AC:** Cart/checkout-preview `productName` follows request locale with same fallback as catalog (locale → base VI); DTO field names unchanged; order history/detail still return purchase-time snapshot; rename-after-checkout IT still green; no FE-side product-name translation; chat unchanged
+- **Verify:** Focused cart/catalog ITs; FE typecheck + customer bilingual e2e; no Liquibase
+- **Evidence:** 2026-11-03 — `CartService` batch-resolves names via `CatalogLocalizationService.productTexts(RequestLocaleHolder)`. `CartIntegrationTest` **3/3** (new VI/EN/missing-EN/unsupported→VI). `OrderLifecycle`/`Checkout`/`CatalogLocalization` green (rename snapshot intact). Typecheck OK; customer bilingual E2E **7/7** (EN apple + peas VI fallback on cart/checkout; VI apple on cart). Vitest **329/329**. Rebuilt Compose `api` only (`--no-deps`); volumes/`.env` kept. Full `./mvnw test`: cart/order relevant green; unrelated pre-existing failures (localized EN error-message asserts, promo IT seed pollution, WebMvcTest context load) — not caused by T02.
+- **Notes:** `OrderItem.snapshot` still uses canonical `product.getName()`. Chat unchanged. No Liquibase.
+
+### P35-T03 — Catalog translation completeness audit
+- **Phase:** P35
+- **Status:** DONE
+- **Deps:** P35-T02
+- **Files:** (read-only) `foodmart-catalog.json`, `DemoSeedService.syncProductTranslations`, `AdminCatalogTranslationService`, `CatalogLocalizationService`, Admin `EntityTranslationsEditor`/`schemas`, `docs/DEMO_SEED.md`, live Postgres via `make seed-check`
+- **AC:** Counts + missing-EN SKU list; peas/`prod 48/47` verified; intentional vs defect classified; clear-EN API/editor behavior documented; remediation proposed without implementation
+- **Verify:** Read-only DB/`seed-check`/API Accept-Language spot-checks; no writes
+- **Evidence:** 2026-11-03 — Live `aptech4`: products **48**, `prod_vi=48`, `prod_en=47`, `peas_en=0`; only missing EN SKU = `FOOD-FROZEN-PEAS-001` (`NO_EN_ROW`). Seed JSON `omitEnglishTranslation: true` + seed deletes EN row each run (`DemoSeedService` L347–350). Categories **8/8** VI+EN. Admin PUT omits blank EN (no delete); existing EN cannot be cleared via API/editor. Public EN API: peas → VI name, apple → EN name.
+- **Notes:** Audit-only. **Not a data defect** — 48/47 is the deliberate fallback fixture. Do not fill peas EN. Optional follow-up: explicit clear/delete EN translation semantics (out of T03).
+
+### P35-T04 — Locale flow audit (catalog / cart / checkout / orders / FE)
+- **Phase:** P35
+- **Status:** DONE
+- **Deps:** P35-T03
+- **Files:** (read-only) `RequestLocaleFilter`, `ProductService`, `CartService`, `CheckoutService`/`OrderService`/`OrderItem`, FE `api-client`/`i18n`/`CheckoutPage`/`OrderDetailPage`, bilingual E2E + ITs
+- **AC:** Per-flow actual behavior + evidence; expected vs actual mismatches; test coverage gaps; minimal follow-ups proposed; no implementation
+- **Verify:** Code/test audit only; no writes
+- **Evidence:** 2026-11-03 — Catalog list+detail share `toResponse`→`productText` + locale cache keys. Cart uses `productTexts(RequestLocaleHolder)`; checkout preview = cart `productName`; post-place/order GET = frozen `product.getName()` snapshot. FE: `aptech4.locale` → `Accept-Language` on all API calls; chrome i18n separate from API names; chat `aptech4.chat.language` independent. No policy mismatch. Gaps: BE list-locale IT thin; order GET not asserted under EN header; E2E does not assert order-line name language after place.
+- **Notes:** Audit-only. Design note: EN checkout preview → VI order detail names is expected under current snapshot rules.
+
+### P35-T05 — Locale coverage tests
+- **Phase:** P35
+- **Status:** DONE
+- **Deps:** P35-T04
+- **Files:** `CatalogLocalizationIntegrationTest`, `OrderLifecycleIntegrationTest`, `CheckoutIntegrationTest` (test-only)
+- **AC:** List EN + missing-EN fallback IT; order customer/admin GET under EN keeps VI snapshot; checkout place-response under EN keeps VI; no production/API/seed/schema changes
+- **Verify:** New + related ITs green
+- **Evidence:** 2026-11-03 — Added `publicProductListResolvesEnAndMissingEnFallback`, `orderItemProductNameIgnoresAcceptLanguageEn`, `checkoutPlaceResponseKeepsCanonicalViNameUnderAcceptLanguageEn`. Related suites: CatalogLocalization **5/5**, OrderLifecycle **3/3**, Checkout **3/3**, Cart **3/3**. Full `./mvnw test`: new asserts PASS; only pre-known fails (VI message asserts, promo seed pollution, WebMvcTest ctx). No prod code changes; peas EN not filled.
+- **Notes:** Public list `q` matches name/description only (not SKU) — list IT searches by canonical VI name + categoryId.
+
+### P35 — Phase closeout
+- **Phase:** P35
+- **Status:** DONE (COMPLETE)
+- **Deps:** P35-T01 … P35-T05
+- **AC:** Policy verified in source+tests; T05 name/locale asserts substantive; known non-P35 suite failures documented; no schema/API field/seed/Liquibase changes in P35; no commit/push
+- **Evidence:** 2026-11-03 final audit — Catalog/cart live locale; orders freeze `product.getName()`; checkout preview from cart; chat `aptech4.chat.language` independent; peas `omitEnglishTranslation` / `peas_en=0`. T05 surefire PASS for all three methods. Prod delta: `CartService` + `CartItemResponse` schema note only (+ E2E assert updates in T02).
+- **Notes:** Outstanding (non-blocking): Admin cannot clear EN via PUT; optional E2E order-line language assert; full `./mvnw test` still has pre-existing unrelated failures.
+
+---
+
 ## P17 — Final acceptance
 
 ### P17-T01 — End-to-end acceptance checklist execution

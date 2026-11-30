@@ -3,24 +3,30 @@ package com.aptech.aptech4.seed;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import com.aptech.aptech4.catalog.application.CatalogLocalizationService;
+import com.aptech.aptech4.catalog.cache.CatalogCacheInvalidator;
 import com.aptech.aptech4.catalog.domain.Category;
 import com.aptech.aptech4.catalog.domain.Inventory;
 import com.aptech.aptech4.catalog.domain.Product;
 import com.aptech.aptech4.catalog.persistence.CategoryRepository;
 import com.aptech.aptech4.catalog.persistence.InventoryRepository;
 import com.aptech.aptech4.catalog.persistence.ProductRepository;
+import com.aptech.aptech4.catalog.persistence.ProductTranslationRepository;
+import com.aptech.aptech4.common.locale.AppLocale;
 import com.aptech.aptech4.identity.domain.Role;
 import com.aptech.aptech4.identity.domain.RoleCode;
 import com.aptech.aptech4.identity.domain.UserAccount;
@@ -29,8 +35,8 @@ import com.aptech.aptech4.identity.persistence.UserAccountRepository;
 import com.aptech.aptech4.identity.security.EmailNormalizer;
 
 /**
- * Idempotent demo seed. Upserts only managed natural keys (emails / slugs / SKUs). Does not delete
- * foreign data. Does not overwrite existing user passwords (create-only for credentials).
+ * Idempotent demo seed. Upserts FoodMart catalog + demo users/journeys. Purges retired non-FoodMart
+ * catalog keys under {@link DemoSeedGuard}. Does not overwrite existing user passwords.
  */
 @Service
 public class DemoSeedService {
@@ -45,6 +51,13 @@ public class DemoSeedService {
 	private final ProductRepository productRepository;
 	private final InventoryRepository inventoryRepository;
 	private final PasswordEncoder passwordEncoder;
+	private final ObjectProvider<CatalogCacheInvalidator> catalogCacheInvalidator;
+	private final DemoJourneySeedService journeySeedService;
+	private final DemoResetService demoResetService;
+	private final DemoPromotionSeedService promotionSeedService;
+	private final FoodMartProductImages foodMartProductImages;
+	private final CatalogLocalizationService catalogLocalizationService;
+	private final ProductTranslationRepository productTranslationRepository;
 
 	public DemoSeedService(
 			DemoSeedProperties properties,
@@ -54,7 +67,14 @@ public class DemoSeedService {
 			CategoryRepository categoryRepository,
 			ProductRepository productRepository,
 			InventoryRepository inventoryRepository,
-			PasswordEncoder passwordEncoder
+			PasswordEncoder passwordEncoder,
+			ObjectProvider<CatalogCacheInvalidator> catalogCacheInvalidator,
+			DemoJourneySeedService journeySeedService,
+			DemoResetService demoResetService,
+			DemoPromotionSeedService promotionSeedService,
+			FoodMartProductImages foodMartProductImages,
+			CatalogLocalizationService catalogLocalizationService,
+			ProductTranslationRepository productTranslationRepository
 	) {
 		this.properties = properties;
 		this.environment = environment;
@@ -64,6 +84,13 @@ public class DemoSeedService {
 		this.productRepository = productRepository;
 		this.inventoryRepository = inventoryRepository;
 		this.passwordEncoder = passwordEncoder;
+		this.catalogCacheInvalidator = catalogCacheInvalidator;
+		this.journeySeedService = journeySeedService;
+		this.demoResetService = demoResetService;
+		this.promotionSeedService = promotionSeedService;
+		this.foodMartProductImages = foodMartProductImages;
+		this.catalogLocalizationService = catalogLocalizationService;
+		this.productTranslationRepository = productTranslationRepository;
 	}
 
 	@Transactional
@@ -93,7 +120,7 @@ public class DemoSeedService {
 		if (upsertUser(
 				properties.getCustomerEmail(),
 				properties.getCustomerPassword(),
-				properties.getCustomerFullName(),
+				"Nguyễn Văn Minh",
 				Set.of(customerRole)
 		)) {
 			usersCreated++;
@@ -105,7 +132,8 @@ public class DemoSeedService {
 		int categoriesCreated = 0;
 		int categoriesUpdated = 0;
 		Map<String, Category> categoriesByKey = new HashMap<>();
-		for (DemoSeedCatalog.CategoryFixture fixture : DemoSeedCatalog.CATEGORIES) {
+		List<DemoSeedCatalog.CategoryFixture> allCategories = FoodMartCatalog.categories();
+		for (DemoSeedCatalog.CategoryFixture fixture : allCategories) {
 			boolean created = upsertCategory(fixture);
 			if (created) {
 				categoriesCreated++;
@@ -119,7 +147,8 @@ public class DemoSeedService {
 		int productsCreated = 0;
 		int productsUpdated = 0;
 		int inventoryUpserts = 0;
-		for (DemoSeedCatalog.ProductFixture fixture : DemoSeedCatalog.PRODUCTS) {
+		List<DemoSeedCatalog.ProductFixture> allProducts = FoodMartCatalog.products();
+		for (DemoSeedCatalog.ProductFixture fixture : allProducts) {
 			Category category = categoriesByKey.get(fixture.categoryKey());
 			if (category == null) {
 				throw new IllegalStateException("Unknown category key: " + fixture.categoryKey());
@@ -135,6 +164,20 @@ public class DemoSeedService {
 			inventoryUpserts++;
 		}
 
+		DemoResetService.RetiredCatalogPurgeResult purged = demoResetService.purgeRetiredCatalog();
+		demoResetService.purgeRetiredPromotions();
+
+		DemoJourneySeedService.JourneyCounts journey = journeySeedService.seed(customerRole);
+		usersCreated += journey.usersCreated();
+
+		DemoPromotionSeedService.Counts promotions = promotionSeedService.seedAll();
+
+		CatalogCacheInvalidator invalidator = catalogCacheInvalidator.getIfAvailable();
+		if (invalidator != null) {
+			invalidator.onInventoryMutation();
+			invalidator.onCategoryMutation(null);
+		}
+
 		DemoSeedResult result = new DemoSeedResult(
 				usersCreated,
 				usersUpdated,
@@ -142,17 +185,35 @@ public class DemoSeedService {
 				categoriesUpdated,
 				productsCreated,
 				productsUpdated,
-				inventoryUpserts
+				inventoryUpserts,
+				journey.addressesUpserted(),
+				journey.ordersSeeded(),
+				journey.notificationsSeeded(),
+				purged.productsRemoved(),
+				purged.categoriesRemoved(),
+				promotions.strategiesCreated(),
+				promotions.strategiesUpdated(),
+				promotions.campaignsCreated(),
+				promotions.campaignsUpdated()
 		);
 		log.info(
-				"Demo seed complete: users +{}/~{} categories +{}/~{} products +{}/~{} inventory {}",
+				"Demo seed complete: users +{}/~{} categories +{}/~{} products +{}/~{} inventory {} addresses {} orders {} notifications {} retired -{}/-{} promos strat +{}/~{} camp +{}/~{}",
 				result.usersCreated(),
 				result.usersUpdated(),
 				result.categoriesCreated(),
 				result.categoriesUpdated(),
 				result.productsCreated(),
 				result.productsUpdated(),
-				result.inventoryUpserts()
+				result.inventoryUpserts(),
+				result.addressesUpserted(),
+				result.ordersSeeded(),
+				result.notificationsSeeded(),
+				result.retiredProductsRemoved(),
+				result.retiredCategoriesRemoved(),
+				result.promotionStrategiesCreated(),
+				result.promotionStrategiesUpdated(),
+				result.promotionCampaignsCreated(),
+				result.promotionCampaignsUpdated()
 		);
 		return result;
 	}
@@ -161,9 +222,13 @@ public class DemoSeedService {
 		DemoSeedGuard.assertAllowed(environment, properties.isAllowOnProd());
 	}
 
+	/**
+	 * Local demo seed allows short passwords (e.g. {@code admin}) so Compose/.env can share
+	 * credentials with the frontend import script. Public registration remains ≥8 chars.
+	 */
 	private static void requirePassword(String password, String label) {
-		if (!StringUtils.hasText(password) || password.length() < 8) {
-			throw new IllegalStateException(label + " must be set (≥8 chars) for seeding");
+		if (!StringUtils.hasText(password) || password.length() < 5) {
+			throw new IllegalStateException(label + " must be set (≥5 chars) for local demo seeding");
 		}
 	}
 
@@ -197,62 +262,128 @@ public class DemoSeedService {
 
 	private boolean upsertCategory(DemoSeedCatalog.CategoryFixture fixture) {
 		var existing = categoryRepository.findBySlug(fixture.slug());
+		Category category;
+		boolean created;
 		if (existing.isPresent()) {
-			Category category = existing.get();
+			category = existing.get();
 			category.setName(fixture.name());
 			category.setDescription(fixture.description());
 			category.setActive(fixture.active());
 			category.touch();
-			categoryRepository.save(category);
-			return false;
+			categoryRepository.saveAndFlush(category);
+			created = false;
 		}
-		Category created = Category.createNew(fixture.name(), fixture.slug(), fixture.description(), null);
-		created.setActive(fixture.active());
-		categoryRepository.save(created);
-		return true;
+		else {
+			category = Category.createNew(fixture.name(), fixture.slug(), fixture.description(), null);
+			category.setActive(fixture.active());
+			category = categoryRepository.saveAndFlush(category);
+			created = true;
+		}
+		syncCategoryTranslations(category, fixture);
+		return created;
 	}
 
 	private boolean upsertProduct(DemoSeedCatalog.ProductFixture fixture, Category category) {
+		String imageUrl = foodMartProductImages.ensurePersistedImageUrl(fixture.sku());
 		var existing = productRepository.findBySkuIgnoreCase(fixture.sku());
+		Product product;
+		boolean created;
 		if (existing.isPresent()) {
-			Product product = existing.get();
+			product = existing.get();
 			product.setCategory(category);
 			product.setName(fixture.name());
 			product.setDescription(fixture.description());
 			product.setUnitPrice(fixture.unitPrice());
-			product.setCurrency("VND");
+			product.setCurrency("USD");
 			product.setActive(fixture.active());
+			// Restore seed baseline image (matches other FoodMart field restores on re-seed).
+			product.setImageUrl(imageUrl);
 			product.touch();
-			productRepository.save(product);
-			return false;
+			productRepository.saveAndFlush(product);
+			created = false;
 		}
-		Product created = Product.createNew(
+		else {
+			product = Product.createNew(
+					category,
+					fixture.sku(),
+					fixture.name(),
+					fixture.description(),
+					fixture.unitPrice(),
+					"USD",
+					fixture.active()
+			);
+			product.setImageUrl(imageUrl);
+			product = productRepository.saveAndFlush(product);
+			created = true;
+		}
+		syncProductTranslations(product, fixture);
+		return created;
+	}
+
+	private void syncCategoryTranslations(Category category, DemoSeedCatalog.CategoryFixture fixture) {
+		catalogLocalizationService.upsertCategoryTranslation(
 				category,
-				fixture.sku(),
+				AppLocale.VI.code(),
 				fixture.name(),
-				fixture.description(),
-				fixture.unitPrice(),
-				"VND",
-				fixture.active()
+				fixture.description()
 		);
-		productRepository.save(created);
-		return true;
+		if (fixture.nameEn() != null && !fixture.nameEn().isBlank()) {
+			catalogLocalizationService.upsertCategoryTranslation(
+					category,
+					AppLocale.EN.code(),
+					fixture.nameEn().trim(),
+					blankToNull(fixture.descriptionEn())
+			);
+		}
+	}
+
+	private void syncProductTranslations(Product product, DemoSeedCatalog.ProductFixture fixture) {
+		catalogLocalizationService.upsertProductTranslation(
+				product,
+				AppLocale.VI.code(),
+				fixture.name(),
+				fixture.description()
+		);
+		if (fixture.omitEnglishTranslation()) {
+			// Keep missing-EN fallback stable across idempotent re-seeds (incl. after T03 EN backfill).
+			productTranslationRepository.deleteByProductIdAndLocale(product.getId(), AppLocale.EN.code());
+			return;
+		}
+		if (fixture.nameEn() != null && !fixture.nameEn().isBlank()) {
+			catalogLocalizationService.upsertProductTranslation(
+					product,
+					AppLocale.EN.code(),
+					fixture.nameEn().trim(),
+					blankToNull(fixture.descriptionEn())
+			);
+		}
+	}
+
+	private static String blankToNull(String value) {
+		if (value == null || value.isBlank()) {
+			return null;
+		}
+		return value.trim();
 	}
 
 	private void upsertInventory(DemoSeedCatalog.ProductFixture fixture) {
 		Product product = productRepository.findBySkuIgnoreCase(fixture.sku()).orElseThrow();
 		UUID productId = product.getId();
 		Inventory inventory = inventoryRepository.findById(productId).orElse(null);
-		int reserved = inventory == null ? 0 : inventory.getQuantityReserved();
-		int onHand = Math.max(fixture.onHand(), reserved);
+		int targetOnHand = Math.max(0, fixture.onHand());
 		if (inventory == null) {
-			Inventory created = Inventory.forProduct(product, onHand);
+			Inventory created = Inventory.forProduct(product, targetOnHand);
 			inventoryRepository.save(created);
+			return;
 		}
-		else {
-			inventory.setQuantityOnHand(onHand);
-			inventory.setUpdatedAt(Instant.now());
-			inventoryRepository.save(inventory);
+		int reserved = inventory.getQuantityReserved();
+		// Honor fixture on-hand (incl. explicit 0 for sold-out demos). Clamp reserved so
+		// available = on_hand - reserved stays non-negative and OOS fixtures stay unavailable.
+		if (reserved > targetOnHand) {
+			inventory.setQuantityReserved(targetOnHand);
 		}
+		inventory.setQuantityOnHand(targetOnHand);
+		inventory.setUpdatedAt(Instant.now());
+		inventoryRepository.save(inventory);
 	}
 }

@@ -14,12 +14,12 @@ public record ProductResponse(
 		@Schema(description = "Display name") String name,
 		@Schema(description = "Description; may be null") String description,
 		@Schema(description = "Unit price", type = "number", format = "decimal") BigDecimal unitPrice,
-		@Schema(description = "ISO-4217 currency code", example = "VND") String currency,
+		@Schema(description = "ISO-4217 currency code", example = "USD") String currency,
 		@Schema(description = "Parent category id") UUID categoryId,
 		@Schema(description = "Parent category name") String categoryName,
 		@Schema(description = "Whether the product is active") boolean active,
 		@Schema(description = "Image URL when available; null until media is modeled", nullable = true) String imageUrl,
-		@Schema(description = "true if inventory quantity_on_hand > 0; false if 0; null if no inventory row", nullable = true)
+		@Schema(description = "true if available stock (on_hand - reserved) > 0; false if available <= 0; null if no inventory row", nullable = true)
 		Boolean inStock
 ) implements Serializable {
 	@Serial

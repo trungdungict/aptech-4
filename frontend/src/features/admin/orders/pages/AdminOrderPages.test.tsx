@@ -22,6 +22,7 @@ const orderDetail = {
   status: 'PAID',
   subtotalAmount: 12990000,
   shippingAmount: 0,
+  discountAmount: 0,
   totalAmount: 12990000,
   currency: 'VND',
   placedAt: '2026-01-01T12:00:00Z',
@@ -46,6 +47,12 @@ const orderDetail = {
       lineTotal: 12990000,
     },
   ],
+  appliedPromotions: [] as Array<{
+    campaignId: string | null
+    campaignName: string
+    strategyType: string
+    discountAmount: number
+  }>,
   payment: {
     paymentId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
     provider: 'MOCK',
@@ -105,7 +112,7 @@ describe('Admin order pages', () => {
         return jsonResponse(200, {
           items: [orderDetail],
           page: 0,
-          size: 20,
+          size: 10,
           totalElements: 1,
           totalPages: 1,
           first: true,
@@ -123,7 +130,7 @@ describe('Admin order pages', () => {
     expect(await screen.findByRole('heading', { name: /^orders$/i })).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: orderId })).toBeInTheDocument()
     expect(screen.getByText(userId)).toBeInTheDocument()
-    expect(screen.getByText(/1 total/i)).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Pagination' })).not.toBeInTheDocument()
     expect(screen.queryByText(/revenue/i)).not.toBeInTheDocument()
   })
 
@@ -132,7 +139,7 @@ describe('Admin order pages', () => {
       jsonResponse(200, {
         items: [],
         page: 0,
-        size: 20,
+        size: 10,
         totalElements: 0,
         totalPages: 0,
         first: true,
@@ -156,7 +163,7 @@ describe('Admin order pages', () => {
       return jsonResponse(200, {
         items: [],
         page: 0,
-        size: 20,
+        size: 10,
         totalElements: 0,
         totalPages: 0,
         first: true,
@@ -263,7 +270,7 @@ describe('Admin order pages', () => {
 
     await user.click(await screen.findByRole('button', { name: /set processing/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/invalid status transition/i)
-    expect(screen.getByText('PAID')).toBeInTheDocument()
+    expect(screen.getByText('Paid')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /set processing/i })).toBeInTheDocument()
   })
 

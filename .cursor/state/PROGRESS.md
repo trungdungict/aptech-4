@@ -1,31 +1,36 @@
 # PROGRESS
 
-Last updated: 2026-10-29 (WS notification latency fix — heartbeats/executors; roadmap still 54/64)
+Last updated: 2026-11-03 (P35 COMPLETE — final audit/closeout; T01–T05 DONE)
 
 ## Summary counts (from TASKS.md)
 
 | Status | Count |
 |--------|------:|
-| DONE | 54 |
+| DONE | 119 |
 | IN_PROGRESS | 0 |
 | IN_REVIEW | 0 |
 | BLOCKED | 0 |
 | TODO | 10 |
 | DEFERRED | 0 |
-| **Total** | **64** |
+| **Total** | **129** |
 
-Completion ratio (DONE/total): **54/64**
+Completion ratio (DONE/total): **119/129**
 
 ## Current phase
 
-**P14** local prod-like deployment **complete**. Next: **P15** EC2 (or P16 smoke pack).
+**P35 — Cart/order product-name localization — COMPLETE** (T01–T05 + closeout).  
+**P34** COMPLETE. **P25–P33** COMPLETE.
+
+Next when approved: **P17** final acceptance.
 
 ## Verified completed (recent)
 
-- **P14-T01 / P14-T02 / P14-T03** — Compose stack + seed/reset
-- **Order notifications (REST)** — ADR-017; persistent rows + bell UI
-- **Notification WebSocket (ad-hoc, 2026-10-29)** — ADR-018 STOMP `/ws`, JWT CONNECT, after-commit push, nginx Upgrade
-- **WS latency (ad-hoc, 2026-10-29)** — broker heartbeats + dedicated STOMP channel executors + app scheduler isolation; verify **121/0/0**; CONNECTED `heart-beat:10000,10000`
+- **P35 closeout** — Policy + T05 evidence re-verified; phase marked COMPLETE
+- **P35-T05** — Locale coverage ITs (list EN, order/checkout snapshot under EN)
+- **P35-T04** — Locale flow audit
+- **P35-T03** — Peas missing EN intentional
+- **P35-T02** — Live cart Accept-Language
+- **P35-T01** — Cart/order contract audit
 
 ## Current blockers
 
@@ -33,8 +38,10 @@ B-001/B-002/B-005 mitigated; B-003 EC2; B-004 `gh`; D-MOBILE-DEVICE deferred.
 
 ## Next recommended task
 
-**`P15-T01` — Nginx + remote compose overlays**, or **`P16-T02`** local smoke script if EC2 is gated.
+1. Review P35 closeout.
+2. **P17-T01** — End-to-end acceptance checklist (when approved).
+3. Optional non-P35 follow-ups: Admin clear-EN; E2E order-line name language; fix known full-suite pre-existing failures.
 
-## Recent non-roadmap tooling / features
+## Confirmation
 
-- Postman + order notifications REST + STOMP realtime — do **not** change 54/64 until matching TASKS are closed
+P35: No Liquibase/schema/API field/seed changes in this phase. No `.env`/volume wipe. No commit/push. Chat locale remains independent.

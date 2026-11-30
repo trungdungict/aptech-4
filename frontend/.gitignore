@@ -31,3 +31,7 @@ dist-ssr
 coverage
 *.tsbuildinfo
 .vite
+.e2e-evidence/
+test-results/
+playwright-report/
+playwright/.cache/

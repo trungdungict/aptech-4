@@ -1,4 +1,5 @@
 import { apiBaseUrl } from '@/lib/env'
+import { getActiveLocale } from '@/lib/i18n/locale-store'
 
 import { ApiClientError } from './api-error'
 
@@ -13,17 +14,28 @@ export type ApiRequestOptions = {
   skipAuthRefresh?: boolean
   signal?: AbortSignal
   headers?: Record<string, string>
+  /**
+   * When true, `body` is sent as FormData/Blob without forcing JSON Content-Type
+   * (browser sets multipart boundary).
+   */
+  multipart?: boolean
 }
 
 type TokenAccessor = {
   getAccessToken: () => string | null
   /** Called once on 401 for authenticated requests; must return a new access token or null. */
   refreshAccessToken: () => Promise<string | null>
+  /**
+   * Wipe the client session after an authenticated request remains unauthorized.
+   * Refresh failure already clears; this covers refresh-ok + still-401 and miswired refresh.
+   */
+  invalidateSession: () => void
 }
 
 let tokenAccessor: TokenAccessor = {
   getAccessToken: () => null,
   refreshAccessToken: async () => null,
+  invalidateSession: () => undefined,
 }
 
 /** Wire session tokens into the shared client (called from AuthProvider). */
@@ -71,13 +83,19 @@ async function executeFetch(
 ): Promise<Response> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    'Accept-Language': getActiveLocale(),
     ...options.headers,
   }
 
   let body: BodyInit | undefined
   if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json'
-    body = JSON.stringify(options.body)
+    if (options.multipart) {
+      body = options.body as BodyInit
+      delete headers['Content-Type']
+    } else {
+      headers['Content-Type'] = 'application/json'
+      body = JSON.stringify(options.body)
+    }
   }
 
   if (options.auth && accessToken) {
@@ -103,16 +121,16 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   let response = await executeFetch(path, options, accessToken)
   let parsed = await parseBody(response)
 
-  if (
-    response.status === 401 &&
-    wantsAuth &&
-    !options.skipAuthRefresh
-  ) {
+  if (response.status === 401 && wantsAuth && !options.skipAuthRefresh) {
     const refreshed = await tokenAccessor.refreshAccessToken()
     if (refreshed) {
       accessToken = refreshed
       response = await executeFetch(path, options, accessToken)
       parsed = await parseBody(response)
+    }
+    // Still unauthorized after refresh attempt → session is not usable for protected APIs.
+    if (response.status === 401) {
+      tokenAccessor.invalidateSession()
     }
   }
 
